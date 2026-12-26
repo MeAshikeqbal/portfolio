@@ -75,6 +75,7 @@ describe("language hint", () => {
   it("maps where a visitor is to the language native there", async () => {
     const { locationLocale } = await import("@/i18n/hint")
     expect(locationLocale("JP", null)).toBe("ja")
+    expect(locationLocale("VN", null)).toBe("vi")
     expect(locationLocale("mx", "CMX")).toBe("es")
     expect(locationLocale("BD", "13")).toBe("bn")
     expect(locationLocale("IN", "WB")).toBe("bn")

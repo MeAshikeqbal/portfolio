@@ -3,7 +3,7 @@
  * stay unprefixed (/post/foo) and every other locale lives under a prefix (/hi/post/foo).
  * Plain data with no Next.js imports, so the proxy, scripts and tests can all read it.
  */
-export const allLocales = ["en", "hi", "bn", "tl", "es", "de", "ja"] as const
+export const allLocales = ["en", "hi", "bn", "tl", "es", "de", "ja", "vi"] as const
 
 export type Locale = (typeof allLocales)[number]
 
@@ -77,6 +77,13 @@ export const localeInfo: Record<Locale, LocaleInfo> = {
     ogLocale: "ja_JP",
     script: "japanese",
     countsCharacters: true,
+  },
+  vi: {
+    nativeName: "Tiếng Việt",
+    englishName: "Vietnamese",
+    ogLocale: "vi_VN",
+    script: null,
+    countsCharacters: false,
   },
 }
 

@@ -114,7 +114,7 @@ export type Translation = {
     | ExperiencesReference
     | EducationReference
     | CategoryReference
-  language?: "hi" | "bn" | "tl" | "es" | "de" | "ja"
+  language?: "hi" | "bn" | "tl" | "es" | "de" | "ja" | "vi"
   manual?: boolean
   translatedAt?: string
   sourceRev?: string
@@ -828,7 +828,7 @@ export type POST_QUERY_RESULT = {
   excerpt: string | null
   seo: Seo | null
   archived: boolean | null
-  languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | null | "en">
+  languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | "vi" | null | "en">
   previous: {
     title: string | null
     slug: string | null
@@ -956,7 +956,7 @@ export type PROJECT_QUERY_RESULT = {
   body: BlockContent | null
   seo: Seo | null
   video: Video | null
-  languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | null | "en">
+  languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | "vi" | null | "en">
   readme: {
     markdown: string | null
     path: string | null
@@ -1110,16 +1110,16 @@ export type SITEMAP_QUERY_RESULT = {
   posts: Array<{
     slug: string | null
     _updatedAt: string
-    languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | null | "en">
+    languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | "vi" | null | "en">
   }>
   projects: Array<{
     slug: string | null
     _updatedAt: string
-    languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | null | "en">
+    languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | "vi" | null | "en">
   }>
   now: {
     _updatedAt: string
-    languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | null | "en">
+    languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | "vi" | null | "en">
   } | null
 }
 
@@ -1213,7 +1213,7 @@ export type NOW_QUERY_RESULT = {
   updated: string
   location: string | null
   body: BlockContent | null
-  languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | null | "en">
+  languages: Array<"bn" | "de" | "es" | "hi" | "ja" | "tl" | "vi" | null | "en">
   archive: Array<{
     _key: string
     date: string | null
