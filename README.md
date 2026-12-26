@@ -138,9 +138,10 @@ tests/unit, tests/e2e
 - **Open on site** (⋯ menu) opens a published post, project, Homecave or `/now` in a new tab.
 - **Homecave** (`/homecave`, formerly `/uses`, which now redirects) is the live homelab
   dashboard. Each Proxmox node's agent (`scripts/lab-heartbeat/`) posts a signed, anonymized
-  report every 30s to `/api/lab-heartbeat`. Reports are stored in Upstash: the latest per node,
-  plus 24h of 5-minute samples, one Lua `EVAL` per write. `/api/lab-status` serves them,
-  re-allowlisted. The page is server-rendered every 30s and kept fresh in the browser.
+  report every 30s to `/api/lab-heartbeat`. Reports are stored in a Cloudflare
+  Durable Object (`workers/lab-store`): the latest per node, plus 24h of 5-minute samples.
+  `/api/lab-status` serves them, re-allowlisted. The page is server-rendered every 30s and kept
+  fresh in the browser.
   - A root collector on each node (`collect.py`, every 60s, local only) adds what the
     read-only token can't see: named public services up/down (badges on the self-hosted and
     network rows), container health, temperatures, GPU, scrubs, backups, WAN, edge traffic,
@@ -151,7 +152,7 @@ tests/unit, tests/e2e
   - The hero's *homelab* list shows the first five Homelab rows, with measured badges.
   - **Reliability** (below the dashboard): 90-day uptime bars per machine, service and the
     internet line; a **log** of incidents (state changes and silent gaps, recorded by the same
-    heartbeat `EVAL`); and a **changelog** of deliberate changes (Studio: *Personal Info → Lab
+    heartbeat write); and a **changelog** of deliberate changes (Studio: *Personal Info → Lab
     changelog*). A post's **Writes up a lab incident** date (Meta tab) links the matching
     incident to it. Optional phone alerts via ntfy (`NTFY_TOPIC`) and healthchecks.io dead-man
     pings are described in `scripts/lab-heartbeat/README.md`.
@@ -165,7 +166,8 @@ tests/unit, tests/e2e
     redoes a finished month, `?dry=1` returns it without writing (`next dev` needs no secret).
   - **Snapshot** (button by the verdict) saves `/homecave/snapshot`, a PNG of the lab right
     now, rendered with `next/og` from the same public status and CDN-cached for 30s.
-  - Env vars: `LAB_HEARTBEAT_SECRET`, plus Upstash (`UPSTASH_REDIS_REST_*` or `KV_REST_API_*`).
+  - Env vars: `LAB_HEARTBEAT_SECRET`, `LAB_STORE_URL` and `LAB_STORE_TOKEN` (setup in
+    `scripts/lab-heartbeat/README.md`).
 - **PGP.** One key (`siteConfig.pgpFingerprint`) signs the footer's identity statement
   (`/identity.asc`), `/.well-known/security.txt` (RFC 9116; signed for a year), and every
   post: `/post/<slug>.md` is the English original as Markdown (`lib/post-markdown.ts`) and

@@ -5,7 +5,6 @@ import {
   buildIncidents,
   buildUptime,
   dayLevel,
-  encodeReadings,
   entitiesFor,
   lastDays,
   parseEntityId,
@@ -46,9 +45,6 @@ describe("entities", () => {
       { id: "wan:Internet", state: "down", bar: 0 },
       { id: "backup:Backups", state: "failed" },
     ])
-    expect(encodeReadings(entitiesFor({ name: "Tower", online: true, uptime: 0 }))).toBe(
-      "node:Tower\tup\t1",
-    )
   })
 
   it("only counts the line down when every probe is lost", () => {

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 import { sitemapLoc } from "./about-state"
 
 // Homecave always exists: it's the live homelab dashboard, with or without Studio copy or a
-// heartbeat (CI has neither Upstash nor a lab, so it shows the "hasn't reported" state).
+// heartbeat (CI has neither a lab store nor a lab, so it shows the "hasn't reported" state).
 test.describe("Homecave", () => {
   test("renders, and is in the nav, footer and sitemap", async ({ page, request, isMobile }) => {
     await page.goto("/homecave")

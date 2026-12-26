@@ -12,7 +12,7 @@ import type { LabRecordRaw } from "./store"
 /**
  * The monthly lab report: on the 1st, a cron drafts a post about the month before from
  * Homecave's own records (uptime samples, incident log, changelog), for Ashik to edit and
- * publish. Pure: the route reads Redis and Sanity, this turns the record into the draft.
+ * publish. Pure: the route reads the lab store and Sanity, this turns the record into the draft.
  * The draft is English, like every post's original; translations follow on publish.
  */
 

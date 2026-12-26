@@ -27,7 +27,7 @@ export default async function HomecavePage() {
     getUses(locale),
     getHomecaveRecord(locale),
     readLabStatus(process.env, fetch, { revalidate: 30 }),
-    // The track record moves slowly: one Upstash read a minute at most, shared by every language.
+    // The track record moves slowly: one store read a minute at most, shared by every language.
     readLabReliability(process.env, fetch, { revalidate: 60 }),
   ])
   return (
