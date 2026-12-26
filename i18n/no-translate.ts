@@ -34,4 +34,9 @@ export const NO_TRANSLATE = [
   "README",
   "PNG",
   "Derek Sivers",
+  "EmailFlow",
+  "FlowSocial",
+  "PeerHelp",
+  "PrintFlow",
+  "TrustVote",
 ] as const
