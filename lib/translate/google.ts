@@ -11,7 +11,7 @@ const RETRIES = 4
 
 export interface TranslateOptions {
   apiKey: string
-  /** Target language (Google code: "hi", "bn", "tl", "es", "de", "ja"). */
+  /** Target language (Google code: "hi", "bn", "tl", "es", "de", "ja", "vi"). */
   target: string
   source?: string
   fetch?: typeof fetch

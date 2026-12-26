@@ -14,6 +14,7 @@ const COUNTRY_LOCALE: Record<string, Locale> = {
   LI: "de",
   BD: "bn",
   PH: "tl",
+  VN: "vi",
   ...Object.fromEntries(
     // Spain and the Spanish-speaking Americas and Africa.
     [
