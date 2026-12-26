@@ -8,8 +8,8 @@ import { blockHtml, translatedBlock, type TextBlock } from "./portable-text"
  * A builder runs twice with the same document: once to list every piece of text (as the HTML
  * sent to Google), then to assemble the copy from the translations. The copy keeps the source's
  * shape (array keys, images, URLs, code, names) and only swaps the text, so queries can prefer
- * it field by field (sanity/lib/queries.ts). Never translated: slugs, URLs, tech tags, company
- * and school names, homelab machine names, code blocks.
+ * it field by field (sanity/lib/queries.ts). Never translated: slugs, URLs, tech tags, company,
+ * school and project names, acronym categories, homelab machine names, code blocks.
  */
 
 type Doc = Record<string, unknown> & { _type: string }
@@ -106,7 +106,8 @@ const BUILDERS: Record<TranslatableType, (doc: Doc, pass: Pass) => Obj> = {
     seo: seo(pass, doc.seo),
   }),
   project: (doc, pass) => ({
-    title: text(pass, doc.title),
+    // A project's title is its name ("PeerHelp"), not words to translate.
+    title: doc.title,
     description: text(pass, doc.description),
     body: blocks(pass, doc.body),
     mainImage: image(pass, doc.mainImage),
@@ -143,7 +144,10 @@ const BUILDERS: Record<TranslatableType, (doc: Doc, pass: Pass) => Obj> = {
     })),
   }),
   education: (doc, pass) => ({ degree: text(pass, doc.degree), desc: text(pass, doc.desc) }),
-  category: (doc, pass) => ({ title: text(pass, doc.title) }),
+  // Google reads an acronym on its own as a word: "IT" became "él", "それ" and "nó".
+  category: (doc, pass) => ({
+    title: /^[A-Z]+$/.test(String(doc.title)) ? doc.title : text(pass, doc.title),
+  }),
 }
 
 export function isTranslatable(type: string): type is TranslatableType {

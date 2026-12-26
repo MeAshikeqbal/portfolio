@@ -158,6 +158,18 @@ describe("translated content", () => {
     ])
   })
 
+  it("keeps project names and acronym categories as written", () => {
+    const translated = (doc: Parameters<typeof segmentsOf>[0]) =>
+      translatedContent(doc, new Map(segmentsOf(doc).map((s) => [s, shout(s)])))
+
+    expect(
+      translated({ _type: "project", title: "Get a Date", description: "PeerHelp finds it." }),
+    ).toEqual({ title: "Get a Date", description: "PeerHelp FINDS IT." })
+    expect(translated({ _type: "category", title: "IT" })).toEqual({ title: "IT" })
+    expect(segmentsOf({ _type: "category", title: "IT" })).toEqual([])
+    expect(translated({ _type: "category", title: "Technology" })).toEqual({ title: "TECHNOLOGY" })
+  })
+
   it("derives the excerpt the way the queries do", () => {
     expect(derivedExcerpt([block("b", span("s", "x".repeat(300)))])).toHaveLength(200)
     expect(derivedExcerpt([])).toBeUndefined()

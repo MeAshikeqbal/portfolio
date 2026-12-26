@@ -89,8 +89,8 @@ tests/unit, tests/e2e
   back to English otherwise; a page without a translation says so, marks its text `lang="en"`
   and canonicalizes to the English URL. Only changed text is re-sent (each copy keeps a memory
   of translated segments), and ticking *Edited by hand* protects a corrected copy. Code blocks,
-  slugs, URLs, tech tags, company names, homelab machine names and GitHub READMEs are never
-  translated. Backfill or redo with
+  slugs, URLs, tech tags, company and project names, acronym categories (IT, AI), homelab machine
+  names and GitHub READMEs are never translated. Backfill or redo with
   `npx sanity exec scripts/translate-content.ts --with-user-token` (dry run; add `-- --execute`).
 
 - **Content and freshness.** Every read goes through `sanityFetch` (`lib/api.ts`). Pages are
