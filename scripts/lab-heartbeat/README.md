@@ -2,7 +2,8 @@
 
 Feeds [itsashik.dev/homecave](https://www.itsashik.dev/homecave) without exposing anything on the
 lab: each Proxmox node **calls out** every 30 seconds with a signed, anonymized report of itself.
-The site stores the latest report and 24h of 5-minute samples per node in Upstash.
+The site stores the latest report and 24h of 5-minute samples per node in a Cloudflare
+Durable Object ([`workers/lab-store`](../../workers/lab-store/index.ts)).
 
 - **Up** (green) only for a node's own report that's under ~90 seconds old.
 - **Down** (red) when a node is silent and a fresh peer sees it offline.
@@ -84,9 +85,8 @@ Tests: `python3 -I test_collect.py`.
    pveum acl modify / --users heartbeat@pve --roles PVEAuditor
    pveum user token add heartbeat@pve site --privsep 0   # prints the secret once
    ```
-2. **Shared secret:** `openssl rand -hex 32`. Put it in Vercel as `LAB_HEARTBEAT_SECRET`, with
-   Upstash (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`, or the Vercel integration's
-   `KV_REST_API_URL` / `KV_REST_API_TOKEN`).
+2. **Shared secret:** `openssl rand -hex 32`. Put it in Vercel as `LAB_HEARTBEAT_SECRET`.
+   The site also needs the [store](#store).
 3. **Config** `/etc/lab-heartbeat.env` (mode 600, root). It's the same on every node, except that
    `REPORT_SHARED=1` goes on exactly one node:
    ```sh
@@ -143,12 +143,26 @@ HC_PING_URL=https://hc-ping.com/<uuid>
 The agent pings it after every heartbeat the site accepts, so the check goes quiet, and alerts,
 whenever heartbeats stop getting through, whatever the reason.
 
-## Budget
-Three nodes every 30s is 8,640 heartbeats a day. Each is **one** Upstash command (a Lua `EVAL`
-that checks replay, stores the latest report, appends history at most every 5 minutes and keeps
-the track record). Reads of `/api/lab-status` are two commands and are CDN-cached for 30s;
-Homecave's track record is one command, cached for 60s.
+## Store
+The site keeps reports in a Cloudflare Worker with one SQLite-backed Durable Object, on the free
+plan. Only the site calls it, with a bearer token. Deploy it (again after changing
+`workers/lab-store` or what it imports; Vercel doesn't):
 
-That works out to roughly 10–15k commands a day (about 300–450k a month), inside Upstash's free
-tier of 500k a month, and about 260k Vercel function invocations a month. Check both against
-your plans.
+```sh
+cd workers/lab-store
+npx wrangler@4.177.0 deploy                       # prints the Worker's URL
+npx wrangler@4.177.0 secret put LAB_STORE_TOKEN   # openssl rand -hex 32
+```
+
+Put the URL and the same token in Vercel as `LAB_STORE_URL` and `LAB_STORE_TOKEN`. Until the
+token is set, the Worker refuses everything.
+
+## Budget
+Three nodes every 30s is 8,640 heartbeats a day, about 260k Vercel function invocations a month.
+Each is one request to the store and writes two rows (the report, the current states), plus two
+more every 5 minutes (history, the day's rollup) and one per logged transition: about 19k rows a
+day. Reads of `/api/lab-status` are one request, CDN-cached for 30s; Homecave's track record is
+one, cached for 60s.
+
+Cloudflare's free plan allows 100k requests and 100k rows written a day, resetting at 00:00 UTC.
+Past a limit the store fails until then, heartbeats get a 502, and the Vercel log says why.

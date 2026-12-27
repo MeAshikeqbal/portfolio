@@ -1,7 +1,7 @@
 import { after } from "next/server"
 import { sendAlerts } from "@/lib/lab/alerts"
 import { MAX_BODY_BYTES, parseHeartbeat, verify } from "@/lib/lab/heartbeat"
-import { redisConfig, writeHeartbeat, type WriteResult } from "@/lib/lab/store"
+import { storeConfig, writeHeartbeat, type WriteResult } from "@/lib/lab/store"
 
 export const dynamic = "force-dynamic"
 
@@ -23,7 +23,7 @@ const reply = (status: number, error?: string) =>
  */
 export async function POST(request: Request) {
   const secret = process.env.LAB_HEARTBEAT_SECRET
-  if (!secret || !redisConfig(process.env)) return reply(501, "Heartbeat not configured")
+  if (!secret || !storeConfig(process.env)) return reply(501, "Heartbeat not configured")
 
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
     return reply(413, "Too large")
@@ -48,7 +48,8 @@ export async function POST(request: Request) {
   let result: WriteResult
   try {
     result = await writeHeartbeat(nodes, Number(timestamp), new Date())
-  } catch {
+  } catch (error) {
+    console.error("Could not store heartbeat", error)
     return reply(502, "Could not store heartbeat")
   }
   if (result.events.length > 0) after(() => sendAlerts(result.events))

@@ -12,7 +12,7 @@ export const contentType = OG_CONTENT_TYPE
 export const generateStaticParams = ogStaticParams
 
 // Whoever unfurls a link caches its card, so the card carries its own "measured" time;
-// five minutes is fresh enough for a share and cheap on Upstash.
+// five minutes is fresh enough for a share and cheap on the lab store.
 export const revalidate = 300
 
 /** The lab at a glance, from the anonymized public status: counts and states only. */

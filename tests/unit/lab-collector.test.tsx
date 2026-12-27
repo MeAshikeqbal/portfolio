@@ -9,6 +9,7 @@ import { toPublicStatus } from "@/lib/lab/public"
 import { labToday, serviceState } from "@/lib/lab/services"
 import { summarizeHistory, writeHeartbeat } from "@/lib/lab/store"
 import type { LabNode, LabNodeStatus, LabStatus } from "@/lib/lab/types"
+import type { HeartbeatWrite } from "@/workers/lab-store"
 import fixtures from "./fixtures/lab-heartbeats-collector.json"
 
 const now = new Date("2026-11-10T12:00:00Z")
@@ -227,19 +228,19 @@ describe("history with collector series", () => {
     expect(h.edge.at(-1)).toBe(20)
   })
 
-  it("stores those series in the same one-EVAL write", async () => {
-    const calls: string[][] = []
+  it("stores those series in the same write", async () => {
+    const calls: HeartbeatWrite[] = []
     const fetchImpl = (async (_u: unknown, init?: RequestInit) => {
-      calls.push(JSON.parse(String(init?.body)) as string[])
-      return new Response(JSON.stringify({ result: 1 }))
+      calls.push(JSON.parse(String(init?.body)) as HeartbeatWrite)
+      return Response.json({ written: 1, events: [] })
     }) as typeof fetch
     const nodes = parseHeartbeat(fixtures.tower) as LabNode[]
-    const env = { UPSTASH_REDIS_REST_URL: "https://r", UPSTASH_REDIS_REST_TOKEN: "t" }
+    const env = { LAB_STORE_URL: "https://s", LAB_STORE_TOKEN: "t" }
     await writeHeartbeat(nodes, 1794291000, now, env, fetchImpl)
     expect(calls).toHaveLength(1)
-    // Each entry's arguments end with its sample, then its entity readings.
-    const sample = JSON.parse(calls[0].at(-2)!)
-    expect(calls[0].at(-1)).toMatch(/^node:Tower\tup\t1\n/)
+    const { sample, readings } = calls[0].entries[0]
+    expect(readings[0]).toEqual({ id: "node:Tower", state: "up", bar: 1 })
+    expect(readings.length).toBeGreaterThan(1)
     expect(sample).toMatchObject({ tc: nodes[0].temps!.cpuC, g: nodes[0].gpu!.utilPct })
     expect(sample.e).toBe(nodes[0].edge!.rpm)
   })

@@ -15,7 +15,7 @@ export const INTERNET = "Internet"
 /** The one backup entity's public name (backup rounds are cluster-wide). */
 export const BACKUPS = "Backups"
 
-/** One entity's current reading from a heartbeat, as the store's script receives it. */
+/** One entity's current reading from a heartbeat, as the store receives it. */
 export interface EntityReading {
   /** `kind:name`; pools are `pool:<node>/<label>` (labels repeat across nodes). */
   id: string
@@ -88,12 +88,7 @@ export function peerDown(name: string): EntityReading {
   return { id: `node:${name}`, state: "down", bar: 0 }
 }
 
-/** The script's wire format: one reading per line, `id \t state \t bar`. */
-export function encodeReadings(readings: EntityReading[]): string {
-  return readings.map((r) => `${r.id}\t${r.state}\t${r.bar ?? ""}`).join("\n")
-}
-
-/** A stored transition (`t \t id \t from \t to \t seconds in "from"`); `to` "nodata" is a gap. */
+/** A stored transition; `to` "nodata" is a gap. */
 export interface LabEvent {
   /** Epoch seconds. For a gap, when the node was last heard from. */
   t: number
@@ -104,6 +99,7 @@ export interface LabEvent {
   d: number
 }
 
+/** An event as the old Upstash store kept it (scripts/import-lab-history.ts): tab-separated. */
 export function parseEvent(raw: unknown): LabEvent | null {
   if (typeof raw !== "string") return null
   const [t, id, from, to, d, ...rest] = raw.split("\t")
@@ -112,13 +108,14 @@ export function parseEvent(raw: unknown): LabEvent | null {
   return Number.isFinite(event.t) && Number.isFinite(event.d) && event.d >= 0 ? event : null
 }
 
-/** A stored current state (`state|since|seen`, epoch seconds). */
+/** A stored current state (epoch seconds). */
 export interface EntityState {
   state: string
   since: number
   seen: number
 }
 
+/** A state as the old Upstash store kept it: `state|since|seen`. */
 export function parseState(raw: unknown): EntityState | null {
   if (typeof raw !== "string") return null
   const match = /^([^|]+)\|(\d+)\|(\d+)$/.exec(raw)
@@ -215,8 +212,11 @@ export function dayLevel(day: UptimeDay | null): DayLevel {
   return day.up / day.total >= 0.5 ? "partial" : "down"
 }
 
-/** Builds the uptime rows from the daily rollups (`{ "node:Tower:u": "280", … }` per day). */
-export function buildUptime(rollups: Record<string, string>[], days: string[]): UptimeRow[] {
+/** Builds the uptime rows from the daily rollups (`{ "node:Tower:u": 280, … }` per day). */
+export function buildUptime(
+  rollups: Record<string, string | number>[],
+  days: string[],
+): UptimeRow[] {
   const rows = new Map<string, UptimeRow>()
   rollups.forEach((hash, index) => {
     for (const [field, raw] of Object.entries(hash)) {

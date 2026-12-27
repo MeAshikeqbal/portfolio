@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4.177.0/config-schema.json",
+  "name": "lab-store",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "LAB_STORE", "class_name": "LabStore" }],
+  },
+  "exports": {
+    "LabStore": { "type": "durable-object", "storage": "sqlite" },
+  },
+}

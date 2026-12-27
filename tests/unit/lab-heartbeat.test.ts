@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { formatUptime, isNodeFresh, labSummary, nodeState } from "@/lib/lab/freshness"
 import { MAX_BODY_BYTES, parseHeartbeat, sign, verify } from "@/lib/lab/heartbeat"
 import { toPublicStatus } from "@/lib/lab/public"
-import { readLabStatus, redisConfig, summarizeHistory, writeHeartbeat } from "@/lib/lab/store"
+import { readLabStatus, storeConfig, summarizeHistory, writeHeartbeat } from "@/lib/lab/store"
 import type { LabNodeStatus, LabStatus } from "@/lib/lab/types"
 
 const SECRET = "test-secret"
@@ -201,79 +201,64 @@ describe("summarizeHistory", () => {
   })
 })
 
-/** Records Upstash REST calls; answers from a script of results. */
-function fakeUpstash(results: unknown[]) {
-  const calls: string[][] = []
-  const impl = (async (_url: string | URL | Request, init?: RequestInit) => {
-    calls.push(JSON.parse(String(init?.body)) as string[])
-    return new Response(JSON.stringify({ result: results.shift() ?? null }), { status: 200 })
+/** Records requests to the lab store; answers from a script of results. */
+function fakeStore(results: unknown[]) {
+  const calls: { url: string; init?: RequestInit }[] = []
+  const impl = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), init })
+    return Response.json(results.shift() ?? null)
   }) as typeof fetch
   return { impl, calls }
 }
-const env = { UPSTASH_REDIS_REST_URL: "https://redis.example/", UPSTASH_REDIS_REST_TOKEN: "t" }
+const env = { LAB_STORE_URL: "https://store.example/", LAB_STORE_TOKEN: "t" }
 
 describe("store", () => {
-  it("reads the Vercel integration's variable names too", () => {
-    expect(redisConfig({ KV_REST_API_URL: "https://kv", KV_REST_API_TOKEN: "k" })).toEqual({
-      url: "https://kv",
-      token: "k",
-    })
-    expect(redisConfig({})).toBeNull()
+  it("needs both the URL and the token", () => {
+    expect(storeConfig(env)).toEqual({ url: "https://store.example", token: "t" })
+    expect(storeConfig({ LAB_STORE_URL: "https://store.example" })).toBeNull()
+    expect(storeConfig({})).toBeNull()
   })
 
-  it("writes a heartbeat in one EVAL, adding a down sample for an offline peer", async () => {
-    const redis = fakeUpstash([[1, "1794823200\tsvc:Jellyfin\tup\tdown\t30", "garbage"]])
-    const nodes = parseHeartbeat(v2)!
-    expect(await writeHeartbeat(nodes, +ts, now, env, redis.impl)).toEqual({
+  it("writes a heartbeat in one request, adding a down sample for an offline peer", async () => {
+    const result = {
       written: 1,
       events: [{ t: 1794823200, id: "svc:Jellyfin", from: "up", to: "down", d: 30 }],
-    })
-    expect(redis.calls).toHaveLength(1)
-    const [cmd, , numkeys, ...rest] = redis.calls[0]
-    expect(cmd).toBe("EVAL")
-    // lab:nodes, state, events, today's rollup + 4 keys for Tower + 4 for the offline peer.
-    expect(Number(numkeys)).toBe(12)
-    expect(rest.slice(0, 4)).toEqual([
-      "lab:nodes",
-      "lab:state",
-      "lab:events",
-      `lab:day:${now.toISOString().slice(0, 10)}`,
-    ])
-    expect(rest.slice(0, 12)).toContain("lab:node:Mini PC #2")
-    const args = rest.slice(12)
-    const peerEntry = args.indexOf("Mini PC #2")
-    expect(args[peerEntry + 1]).toBe("") // no report: history only
-    expect(JSON.parse(args[peerEntry + 2])).toMatchObject({ u: 0 })
-    expect(args[peerEntry + 3]).toBe("node:Mini PC #2\tdown\t0")
-    // Tower's own readings: the node, then its services and pools.
-    const towerEntry = args.indexOf("Tower")
-    expect(args[towerEntry + 3].split("\n")[0]).toBe("node:Tower\tup\t1")
-  })
-
-  it("still reads an old plain-number reply", async () => {
-    const redis = fakeUpstash([0])
-    expect(await writeHeartbeat(parseHeartbeat(v2)!, +ts, now, env, redis.impl)).toEqual({
-      written: 0,
-      events: [],
+    }
+    const store = fakeStore([result])
+    const nodes = parseHeartbeat(v2)!
+    expect(await writeHeartbeat(nodes, +ts, now, env, store.impl)).toEqual(result)
+    expect(store.calls).toHaveLength(1)
+    const { url, init } = store.calls[0]
+    expect(url).toBe("https://store.example/heartbeat")
+    expect(init).toMatchObject({ method: "POST", headers: { authorization: "Bearer t" } })
+    const body = JSON.parse(String(init?.body))
+    expect(body).toMatchObject({ signedAt: +ts, now: now.getTime(), gap: 180 })
+    const [tower, peer] = body.entries
+    expect(tower.report).toMatchObject({ name: "Tower", receivedAt: now.toISOString() })
+    expect(tower.readings[0]).toEqual({ id: "node:Tower", state: "up", bar: 1 })
+    // No report from the peer: history only.
+    expect(peer).toEqual({
+      name: "Mini PC #2",
+      report: null,
+      sample: { t: now.getTime(), u: 0 },
+      readings: [{ id: "node:Mini PC #2", state: "down", bar: 0 }],
     })
   })
 
-  it("reads every node in two commands and summarises its history", async () => {
-    const latest = JSON.stringify({ ...parseHeartbeat(v2)![0], receivedAt: now.toISOString() })
-    const sample = JSON.stringify({ t: now.getTime() - 60_000, c: 7, m: 80, i: 1, o: 1, u: 1 })
-    const redis = fakeUpstash([
-      ["Tower", "Ghost"],
-      [latest, [sample], "", []],
-    ])
-    const result = await readLabStatus(env, redis.impl, { now })
-    expect(redis.calls.map((c) => c[0])).toEqual(["SMEMBERS", "EVAL"])
+  it("reads every node in one cached request and summarises its history", async () => {
+    const report = { ...parseHeartbeat(v2)![0], receivedAt: now.toISOString() }
+    const samples = [{ t: now.getTime() - 60_000, c: 7, m: 80, i: 1, o: 1, u: 1 }]
+    const store = fakeStore([[{ report, samples }]])
+    const result = await readLabStatus(env, store.impl, { now, revalidate: 30 })
+    expect(store.calls.map((c) => c.url)).toEqual(["https://store.example/status"])
+    expect(store.calls[0].init).toMatchObject({ next: { revalidate: 30 } })
     expect(result?.nodes.map((n) => n.name)).toEqual(["Tower"])
     expect(result?.nodes[0].history.cpu.at(-1)).toBe(7)
   })
 
   it("reads null when unconfigured, empty or failing", async () => {
-    expect(await readLabStatus({}, fakeUpstash([]).impl)).toBeNull()
-    expect(await readLabStatus(env, fakeUpstash([[]]).impl)).toBeNull()
+    expect(await readLabStatus({}, fakeStore([]).impl)).toBeNull()
+    expect(await readLabStatus(env, fakeStore([[]]).impl)).toBeNull()
     const failing = (async () => new Response("{}", { status: 500 })) as typeof fetch
     expect(await readLabStatus(env, failing)).toBeNull()
   })
@@ -301,8 +286,8 @@ describe("public status (the allowlist on the way out)", () => {
 describe("POST /api/lab-heartbeat", () => {
   beforeEach(() => {
     vi.stubEnv("LAB_HEARTBEAT_SECRET", SECRET)
-    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.example")
-    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "t")
+    vi.stubEnv("LAB_STORE_URL", "https://store.example")
+    vi.stubEnv("LAB_STORE_TOKEN", "t")
   })
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -322,22 +307,30 @@ describe("POST /api/lab-heartbeat", () => {
   }
 
   it("stores a valid heartbeat (204) and reports a replay as 409", async () => {
-    vi.stubGlobal("fetch", fakeUpstash([[1]]).impl)
+    vi.stubGlobal("fetch", fakeStore([{ written: 1, events: [] }]).impl)
     expect((await post(JSON.stringify(v2))).status).toBe(204)
-    vi.stubGlobal("fetch", fakeUpstash([[0]]).impl)
+    vi.stubGlobal("fetch", fakeStore([{ written: 0, events: [] }]).impl)
     expect((await post(JSON.stringify(v2))).status).toBe(409)
   })
 
+  it("logs why the store failed, and answers 502", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    vi.stubGlobal("fetch", async () => new Response("over quota", { status: 429 }))
+    expect((await post(JSON.stringify(v2))).status).toBe(502)
+    expect(String(log.mock.calls[0][1])).toContain("429: over quota")
+    log.mockRestore()
+  })
+
   it("refuses bad signatures, malformed bodies and oversized requests", async () => {
-    const redis = fakeUpstash([])
-    vi.stubGlobal("fetch", redis.impl)
+    const store = fakeStore([])
+    vi.stubGlobal("fetch", store.impl)
     expect((await post(JSON.stringify(v2), "0".repeat(64))).status).toBe(401)
     expect((await post("{not json")).status).toBe(400)
     expect(
       (await post(JSON.stringify({ ...v2, node: { ...v2.node, name: "pve.lan" } }))).status,
     ).toBe(400)
     expect((await post("x".repeat(MAX_BODY_BYTES + 1))).status).toBe(413)
-    expect(redis.calls).toHaveLength(0)
+    expect(store.calls).toHaveLength(0)
   })
 
   it("is 501 until configured", async () => {
